@@ -491,6 +491,10 @@ app.get('/api/template/excel', requireAuth, (req, res) => {
   res.send(buf);
 });
 
-app.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT} (storage: ${storage.mode})`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server running at http://localhost:${PORT} (storage: ${storage.mode})`);
+  });
+}
+
+module.exports = app;

@@ -181,7 +181,10 @@ function createFirestoreStorage(serviceAccount) {
 
 function createSqliteStorage() {
   const { DatabaseSync } = require('node:sqlite');
-  const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'database.sqlite');
+  const defaultSqlitePath = process.env.VERCEL
+    ? path.join('/tmp', 'database.sqlite')
+    : path.join(__dirname, 'database.sqlite');
+  const DB_PATH = process.env.DB_PATH || defaultSqlitePath;
   const db = new DatabaseSync(DB_PATH);
 
   db.exec('PRAGMA journal_mode = WAL;');
