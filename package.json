@@ -8,8 +8,8 @@
   },
   "dependencies": {
     "express": "^4.21.2",
+    "firebase-admin": "^14.7.0",
     "multer": "^1.4.5-lts.1",
     "xlsx": "^0.18.5"
   }
 }
-
