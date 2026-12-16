@@ -37,8 +37,24 @@ function sortStudents(list) {
 }
 
 function getFirebaseCredential() {
-  if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-    return JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (raw && raw.trim()) {
+    try {
+      let trimmed = raw.trim();
+      if (
+        (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+        (trimmed.startsWith("'") && trimmed.endsWith("'"))
+      ) {
+        trimmed = trimmed.slice(1, -1);
+      }
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed.private_key === 'string') {
+        parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+      }
+      return parsed;
+    } catch (err) {
+      console.error('Invalid FIREBASE_SERVICE_ACCOUNT JSON:', err.message);
+    }
   }
   const localKeyPath = path.join(__dirname, 'firebase-service-account.json');
   if (fs.existsSync(localKeyPath)) {
@@ -179,8 +195,74 @@ function createFirestoreStorage(serviceAccount) {
   };
 }
 
+function createMemoryFallbackStorage() {
+  console.warn('Running with temporary in-memory storage. Configure FIREBASE_SERVICE_ACCOUNT for persistence.');
+  let settings = {
+    password_hash: hashPassword(process.env.ADMIN_PASSWORD || 'admin123'),
+    course_name: 'Software Engineering',
+    webhook_secret: crypto.randomBytes(12).toString('hex'),
+    google_sheet_url: '',
+  };
+  const studentsMap = new Map();
+
+  return {
+    mode: 'memory',
+    async getSettings() {
+      return settings;
+    },
+    async updateSettings(fields) {
+      settings = { ...settings, ...fields };
+      return settings;
+    },
+    async getStudents() {
+      return sortStudents(Array.from(studentsMap.values()));
+    },
+    async upsertStudents(students) {
+      const now = new Date().toISOString();
+      for (const s of students) {
+        const prev = studentsMap.get(s.student_id) || {};
+        studentsMap.set(s.student_id, {
+          ...prev,
+          student_id: s.student_id,
+          name: s.name,
+          student_group: s.student_group || '',
+          team_number: s.team_number || '',
+          is_transfer: s.is_transfer ? 1 : 0,
+          submitted_sheet: s.submitted_sheet ? 1 : 0,
+          grade: prev.grade !== undefined ? prev.grade : null,
+          notes: prev.notes || '',
+          updated_at: now,
+        });
+      }
+    },
+    async saveGrades(updates) {
+      const now = new Date().toISOString();
+      for (const u of updates) {
+        const prev = studentsMap.get(u.student_id);
+        if (prev) {
+          prev.grade = u.grade;
+          prev.notes = u.notes;
+          prev.updated_at = now;
+        }
+      }
+    },
+    async deleteStudent(studentId) {
+      return studentsMap.delete(String(studentId));
+    },
+    async deleteAllStudents() {
+      studentsMap.clear();
+    },
+  };
+}
+
 function createSqliteStorage() {
-  const { DatabaseSync } = require('node:sqlite');
+  let DatabaseSync;
+  try {
+    ({ DatabaseSync } = require('node:sqlite'));
+  } catch (err) {
+    console.warn('node:sqlite unavailable in this runtime:', err.message);
+    return createMemoryFallbackStorage();
+  }
   const defaultSqlitePath = process.env.VERCEL
     ? path.join('/tmp', 'database.sqlite')
     : path.join(__dirname, 'database.sqlite');
@@ -323,7 +405,17 @@ function createSqliteStorage() {
 }
 
 const firebaseCred = getFirebaseCredential();
-const storage = firebaseCred ? createFirestoreStorage(firebaseCred) : createSqliteStorage();
+let storage;
+if (firebaseCred) {
+  try {
+    storage = createFirestoreStorage(firebaseCred);
+  } catch (err) {
+    console.error('Failed to initialize Firestore:', err.message);
+    storage = createSqliteStorage();
+  }
+} else {
+  storage = createSqliteStorage();
+}
 
 module.exports = {
   storage,
