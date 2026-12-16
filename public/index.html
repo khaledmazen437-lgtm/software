@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام تقييم مناقشات مادة Software Engineering</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=6" />
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" defer></script>
+  <script src="/app.js?v=6" defer></script>
+</head>
+<body>
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Login View -->
+  <main id="login-view" class="login-wrapper hidden">
+    <div class="login-card">
+      <div class="login-logo-wrap">
+        <img src="/logo.png?v=2" alt="شعار الكلية" class="college-logo" />
+      </div>
+      <h1 class="login-title">نظام تقييم المناقشات</h1>
+      <p class="login-subtitle" id="login-course-name">مادة Software Engineering</p>
+      <form id="login-form" class="login-form">
+        <label for="login-password" class="field-label">كلمة السر</label>
+        <input
+          type="password"
+          id="login-password"
+          class="input-control"
+          placeholder="أدخل كلمة سر الدكتور"
+          required
+          autocomplete="current-password"
+        />
+        <div id="login-error" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full" id="login-submit-btn">
+          دخول
+        </button>
+      </form>
+    </div>
+  </main>
+
+  <!-- Main App View -->
+  <div id="app-view" class="app-shell hidden">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="container header-inner">
+        <div class="brand-group">
+          <img src="/logo.png?v=2" alt="شعار الكلية" class="header-logo" />
+          <div>
+            <h1 class="brand-title">نظام تقييم المناقشات</h1>
+            <p class="brand-subtitle" id="header-course-name">مادة Software Engineering</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn btn-gold" id="open-add-students-btn">
+            إضافة طلبة
+          </button>
+          <button type="button" class="btn btn-outline-light" id="sync-google-btn">
+            مزامنة Google Form
+          </button>
+          <button type="button" class="btn btn-outline-light" id="open-settings-btn">
+            الإعدادات
+          </button>
+          <button type="button" class="btn btn-outline-light" id="logout-btn">
+            خروج
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container main-content">
+      <!-- Summary Stats -->
+      <section class="summary-grid" aria-label="ملخص التقييم">
+        <div class="stat-card">
+          <span class="stat-label">إجمالي الطلبة</span>
+          <strong class="stat-value" id="stat-total">0</strong>
+        </div>
+        <div class="stat-card stat-evaluated">
+          <span class="stat-label">تم تقييمهم</span>
+          <strong class="stat-value" id="stat-evaluated">0</strong>
+        </div>
+        <div class="stat-card stat-remaining">
+          <span class="stat-label">الباقين</span>
+          <strong class="stat-value" id="stat-remaining">0</strong>
+        </div>
+      </section>
+
+      <!-- Search & Filters -->
+      <section class="panel filters-panel" aria-label="البحث والفلاتر">
+        <div class="filters-grid">
+          <div class="filter-field">
+            <label for="search-team" class="field-label">بحث برقم التيم</label>
+            <input
+              type="text"
+              id="search-team"
+              class="input-control"
+              placeholder="مثال: 5"
+              inputmode="numeric"
+            />
+          </div>
+          <div class="filter-field filter-field-wide">
+            <label for="search-query" class="field-label">بحث بالاسم أو الجروب</label>
+            <input
+              type="text"
+              id="search-query"
+              class="input-control"
+              placeholder="اكتب اسم الطالب أو جروب الطالب..."
+            />
+          </div>
+          <div class="filter-field">
+            <span class="field-label">تصفية الحالة</span>
+            <div class="segmented-group" role="radiogroup" aria-label="تصفية الحالة">
+              <button type="button" class="seg-btn active" data-filter="all">الكل</button>
+              <button type="button" class="seg-btn" data-filter="transfer">المحولين</button>
+              <button type="button" class="seg-btn" data-filter="sheet">سلم الشيت بدون مشروع</button>
+            </div>
+          </div>
+          <div class="filter-actions">
+            <button type="button" class="btn btn-secondary" id="clear-filters-btn">
+              مسح البحث
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Action Bar (Save + Exports) -->
+      <section class="action-bar">
+        <div class="action-bar-right">
+          <button type="button" class="btn btn-primary btn-save" id="save-grades-btn" disabled>
+            حفظ الدرجات
+            <span id="unsaved-badge" class="unsaved-badge hidden">0</span>
+          </button>
+          <span class="displayed-count" id="displayed-count">عرض 0 طالب</span>
+        </div>
+        <div class="action-bar-left">
+          <span class="export-label">تنزيل القائمة المعروضة:</span>
+          <button type="button" class="btn btn-export" id="export-excel-btn">Excel</button>
+          <button type="button" class="btn btn-export" id="export-pdf-btn">PDF</button>
+          <button type="button" class="btn btn-export" id="export-png-btn">صورة (PNG)</button>
+        </div>
+      </section>
+
+      <!-- Students Table -->
+      <section class="panel table-panel">
+        <div class="table-responsive">
+          <table class="eval-table" id="students-table">
+            <thead>
+              <tr>
+                <th>الاسم <span class="th-hint">(اضغط على الاسم للتفاصيل والملاحظات)</span></th>
+                <th class="col-team">رقم التيم</th>
+                <th class="col-grade">الدرجة</th>
+              </tr>
+            </thead>
+            <tbody id="students-tbody">
+              <tr>
+                <td colspan="3" class="empty-state">جاري تحميل البيانات...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Add Students Modal (Manual or Form Responses File) -->
+  <div id="add-students-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="add-students-title">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="add-students-title">إضافة طلبة</h2>
+        <button type="button" class="modal-close" data-close-modal="add-students-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-tabs" role="tablist">
+          <button type="button" class="modal-tab active" data-tab="manual-tab">إضافة طالب يدوياً</button>
+          <button type="button" class="modal-tab" data-tab="import-tab">استيراد ردود Google Form</button>
+        </div>
+
+        <!-- Manual Add Tab -->
+        <form id="manual-student-form" class="tab-panel">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="manual-student-group" class="field-label">جروب الطالب</label>
+              <input type="text" id="manual-student-group" class="input-control" required placeholder="مثال: 1 أو A" />
+            </div>
+            <div class="form-group">
+              <label for="manual-team-number" class="field-label">رقم التيم</label>
+              <input type="text" id="manual-team-number" class="input-control" inputmode="numeric" required placeholder="مثال: 5" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="manual-student-name" class="field-label">الاسم رباعي</label>
+            <input type="text" id="manual-student-name" class="input-control" required placeholder="اسم الطالب بالكامل" />
+          </div>
+          <div class="form-row-2">
+            <label class="checkbox-label">
+              <input type="checkbox" id="manual-is-transfer" />
+              <span>طالب محول</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="manual-submitted-sheet" />
+              <span>سلم الشيت بس (بدون مشروع)</span>
+            </label>
+          </div>
+          <div id="manual-error" class="form-error hidden"></div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="add-students-modal">إغلاق</button>
+            <button type="submit" class="btn btn-primary" id="manual-submit-btn">إضافة / تحديث الطالب</button>
+          </div>
+        </form>
+
+        <!-- Import Form Responses Tab -->
+        <form id="import-responses-form" class="tab-panel hidden">
+          <p class="modal-desc">
+            بعد انتهاء Google Form العادي، نزّل الردود كملف (Excel أو CSV) وارفعه هنا لإضافة جميع التيمات دفعة واحدة دون مسح الدرجات المحفوظة.
+          </p>
+          <label class="file-dropzone" for="responses-file-input">
+            <input type="file" id="responses-file-input" accept=".xlsx,.xls,.csv" required />
+            <span id="responses-file-name">اختر ملف ردود الفورم (.xlsx أو .csv)</span>
+          </label>
+          <div id="import-error" class="form-error hidden"></div>
+          <div class="modal-footer">
+            <a href="/api/template/excel" class="btn btn-export" download="students-template.xlsx">تحميل قالب Excel جاهز</a>
+            <button type="button" class="btn btn-secondary" data-close-modal="add-students-modal">إغلاق</button>
+            <button type="submit" class="btn btn-primary" id="import-submit-btn">استيراد الردود</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & Google Form Integration Modal -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="settings-modal-title">الإعدادات وربط Google Form</h2>
+        <button type="button" class="modal-close" data-close-modal="settings-modal">&times;</button>
+      </div>
+      <form id="settings-form" class="modal-body">
+        <div class="form-group">
+          <label for="setting-course-name" class="field-label">اسم المادة</label>
+          <input type="text" id="setting-course-name" class="input-control" required />
+        </div>
+        <div class="form-group">
+          <label for="setting-sheet-url" class="field-label">رابط Google Sheet المرتبط بالفورم (للمزامنة المباشرة)</label>
+          <input
+            type="url"
+            id="setting-sheet-url"
+            class="input-control"
+            dir="ltr"
+            placeholder="https://docs.google.com/spreadsheets/d/..."
+          />
+        </div>
+        <div class="webhook-box">
+          <div class="field-label">بيانات الربط التلقائي (Webhook من Google Form):</div>
+          <div class="webhook-row">
+            <span>الرابط:</span>
+            <code id="webhook-url-display" dir="ltr"></code>
+          </div>
+          <div class="webhook-row">
+            <span>المفتاح (Secret):</span>
+            <input type="text" id="setting-webhook-secret" class="input-control input-sm" dir="ltr" required />
+          </div>
+        </div>
+        <hr class="divider" />
+        <p class="modal-desc">تغيير كلمة السر (اختياري - اتركه فارغاً إذا لم ترد التغيير):</p>
+        <div class="form-group">
+          <label for="setting-current-pass" class="field-label">كلمة السر الحالية</label>
+          <input type="password" id="setting-current-pass" class="input-control" autocomplete="current-password" />
+        </div>
+        <div class="form-group">
+          <label for="setting-new-pass" class="field-label">كلمة السر الجديدة</label>
+          <input type="password" id="setting-new-pass" class="input-control" autocomplete="new-password" />
+        </div>
+        <div id="settings-error" class="form-error hidden"></div>
+        <div class="modal-footer modal-footer-between">
+          <button type="button" class="btn btn-danger" id="clear-all-students-btn">مسح جميع الطلبة</button>
+          <div class="modal-footer-actions">
+            <button type="button" class="btn btn-secondary" data-close-modal="settings-modal">إلغاء</button>
+            <button type="submit" class="btn btn-primary" id="settings-submit-btn">حفظ الإعدادات</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Off-screen Print/Export Container for PDF & PNG -->
+  <div id="export-stage" class="export-stage" aria-hidden="true"></div>
+</body>
+</html>
