@@ -48,6 +48,12 @@ const HEADER_MATCHERS = {
     'section',
   ],
   name: [
+    'اسماء اعضاء التيم',
+    'اعضاء التيم',
+    'اسماء التيم',
+    'اسماء الطلاب',
+    'team members',
+    'members',
     'الاسم رباعي',
     'الاسم ثلاثي',
     'الاسم بالكامل',
@@ -106,6 +112,35 @@ function generateIdFromName(name) {
   return 's_' + crypto.createHash('md5').update(normalizeHeader(name)).digest('hex').slice(0, 12);
 }
 
+function findNameColumns(headers) {
+  const nameCols = [];
+  for (const rawHeader of headers) {
+    const norm = normalizeHeader(rawHeader);
+    if (
+      HEADER_MATCHERS.name.some(
+        (c) => norm === normalizeHeader(c) || norm.includes(normalizeHeader(c))
+      )
+    ) {
+      nameCols.push(rawHeader);
+    }
+  }
+  return nameCols;
+}
+
+function extractNamesFromRow(row, nameCols) {
+  const names = [];
+  for (const col of nameCols) {
+    const raw = String(row[col] ?? '').trim();
+    if (!raw) continue;
+    const parts = raw
+      .split(/[\r\n،,;]+/)
+      .map((p) => p.replace(/^[\d\-•*.\s]+(?=\p{L})/u, '').trim())
+      .filter(Boolean);
+    names.push(...parts);
+  }
+  return names;
+}
+
 function parseExcelBuffer(buffer) {
   const workbook = XLSX.read(buffer, { type: 'buffer' });
   const firstSheetName = workbook.SheetNames[0];
@@ -122,30 +157,20 @@ function parseExcelBuffer(buffer) {
 
   const headers = Object.keys(rows[0]);
   const colMap = mapColumns(headers);
+  const nameCols = findNameColumns(headers);
 
-  if (!colMap.name) {
-    throw new Error('تعذر العثور على عمود الاسم (الاسم رباعي / الاسم). تأكد من عناوين الأعمدة.');
+  if (!nameCols.length) {
+    throw new Error('تعذر العثور على عمود الاسم (الاسم رباعي / أسماء أعضاء التيم). تأكد من عناوين الأعمدة.');
   }
 
   const studentMap = new Map();
   const skippedRows = [];
 
   rows.forEach((row, index) => {
-    const name = String(row[colMap.name] ?? '').trim();
-    if (!name) {
+    const names = extractNamesFromRow(row, nameCols);
+    if (!names.length) {
       skippedRows.push({ row: index + 2, reason: 'الاسم مطلوب' });
       return;
-    }
-
-    let cleanId = '';
-    if (colMap.student_id) {
-      const rawId = normalizeArabicDigits(row[colMap.student_id] ?? '').trim().replace(/\s+/g, '');
-      if (rawId && /^\d+$/.test(rawId)) {
-        cleanId = rawId;
-      }
-    }
-    if (!cleanId) {
-      cleanId = generateIdFromName(name);
     }
 
     const rawGroup = colMap.student_group ? String(row[colMap.student_group] ?? '').trim() : '';
@@ -157,14 +182,27 @@ function parseExcelBuffer(buffer) {
     const is_transfer = colMap.is_transfer ? parseYesNo(row[colMap.is_transfer]) : 0;
     const submitted_sheet = colMap.submitted_sheet ? parseYesNo(row[colMap.submitted_sheet]) : 0;
 
-    // Later rows naturally overwrite earlier rows (last response wins)
-    studentMap.set(cleanId, {
-      student_id: cleanId,
-      name,
-      student_group,
-      team_number,
-      is_transfer,
-      submitted_sheet,
+    names.forEach((name) => {
+      let cleanId = '';
+      if (names.length === 1 && colMap.student_id) {
+        const rawId = normalizeArabicDigits(row[colMap.student_id] ?? '').trim().replace(/\s+/g, '');
+        if (rawId && /^\d+$/.test(rawId)) {
+          cleanId = rawId;
+        }
+      }
+      if (!cleanId) {
+        cleanId = generateIdFromName(name);
+      }
+
+      // Later rows naturally overwrite earlier rows (last response wins)
+      studentMap.set(cleanId, {
+        student_id: cleanId,
+        name,
+        student_group,
+        team_number,
+        is_transfer,
+        submitted_sheet,
+      });
     });
   });
 
